@@ -1,115 +1,92 @@
 AI 个人知识库 (MindCache) 产品需求文档
 
-版本
+版本 | 日期 | 状态 | 修改人 | 备注
+--- | --- | --- | --- | ---
+v1.1 | 2026-01-04 | 优化版 | Gemini | 引入 WASM 向量库、反囤积机制、修正存储策略
+v1.0 | 2025-12-30 | 草案 | 大门 | 初始版本
 
-日期
+## 1. 项目愿景 (Vision)
 
-状态
+打破“书签坟场”的魔咒。不仅是“存储”，更是“消化”。
+通过 Chrome 内置 AI 能力，将零散的网页链接转化为一个可搜索、可对话、**可流动**的个人第二大脑。
+坚持 **Local-First (本地优先)** 原则，在保护隐私的前提下，利用浏览器端侧算力实现极速检索。
 
-描述
+## 2. 目标用户 (Target Audience)
 
-v1.0
+*   **囤积症患者 (The Collector)**：收藏了上千个网页，但永远找不到想要的那一个。
+*   **知识工作者 (The Synthesizer)**：需要建立概念之间联系，而非单纯堆砌链接的开发者/研究员。
+*   **隐私原教旨主义者**：绝对拒绝将浏览记录上传云端的用户。
 
-2025-12-30
+## 3. 核心功能需求 (Functional Requirements)
 
-草案
+### 3.1 智能管理层 (从“自动”变“辅助”)
 
-初始版本，确立本地 AI 书签管理核心逻辑
+*   **F-1.1 智能归档建议 (Smart Suggestions)**：
+    *   AI **不直接**移动书签，而是分析内容后，在保存弹窗中提供 3 个“推荐文件夹”和 5 个“智能标签”。
+    *   用户一键确认，保留最终控制权 (Human-in-the-loop)。
+*   **F-1.2 反囤积机制 (Anti-Hoarding Protocol) [新增]**：
+    *   **定期回顾**：每周生成一份“未读周报”，展示 3 个月前收藏但未点击的书签。
+    *   **AI 摘要判决**：展示 AI 生成的一句话摘要，询问用户：“这篇还是没读，是否删除或归档？”
+*   **F-1.3 链接健康卫士**：
+    *   后台静默扫描，标记 404/重定向。对于 404 链接，自动尝试回溯本地快照或 Internet Archive。
 
-1. 项目愿景 (Vision)
+### 3.2 深度找回与连接 (核心竞争力)
 
-打破“书签坟场”的魔咒。通过 Chrome 内置 AI 能力，将零散的网页链接转化为一个可搜索、可对、自动整理的个人第二大脑。坚持 Local-First (本地优先) 原则，确保用户隐私与极致的检索速度。
+*   **F-2.1 高性能语义搜索 (WASM Vector Search)**：
+    *   支持自然语言提问。
+    *   **关键变更**：使用 `Voy` 或 `Orama` (WASM) 构建内存向量索引，而非线性扫描，确保 10k+ 数据量级下的毫秒级响应。
+*   **F-2.2 此时此地 (Contextual Resurfacing) [新增]**：
+    *   不仅在 Google 搜索结果页增强。
+    *   当用户浏览任意新网页时，若内容与库中旧书签高度相关（相似度 > 0.85），侧边栏主动提示：“你存过相关的文章：[标题]”，促进知识连接。
+*   **F-2.3 本地 RAG 问答**：
+    *   基于选中的书签进行多文档总结与问答。
 
-2. 目标用户 (Target Audience)
+### 3.3 数据采集与存储 (轻量化策略)
 
-重度信息采集者：每天浏览大量网页，习惯点击收藏但从不整理的用户。
+*   **F-3.1 智能清洗 (Smart Parsing)**：
+    *   使用 `@mozilla/readability` 提取正文，并**强制去除**所有 Base64 图片、视频标签、广告脚本。
+*   **F-3.2 弹性快照 (Elastic Snapshot)**：
+    *   **默认**：仅存储纯文本 (Markdown) + 元数据。
+    *   **手动/高优**：用户手动标记“永久保存”的页面，才存储压缩后的 HTML (LZString 压缩) 到 IndexedDB。
+    *   **配额管理**：设置存储上限 (如 500MB)，达到 80% 时触发清理建议。
 
-开发者/研究人员：需要跨平台、跨项目找回技术文档或论文的专业人士。
+## 4. 非功能需求 (Non-Functional Requirements)
 
-隐私敏感型用户：不希望将个人浏览偏好上传至云端的数字公民。
+### 4.1 隐私与安全 (Priority: P0)
+*   **100% Local**：所有 Embedding 向量计算、索引构建均在客户端完成。
+*   **数据导出**：支持导出为 Standard Markdown/JSON，方便迁移到 Obsidian/Notion。
 
-3. 核心功能需求 (Functional Requirements)
+### 4.2 性能指标 (Priority: P1)
+*   **索引构建**：单页面处理（抓取+清洗+Embedding+入库）< 2秒。
+*   **搜索延迟**：10,000 条数据下，语义搜索 Top-K 返回时间 < 200ms (依赖 WASM)。
+*   **内存占用**：后台运行时内存占用 < 300MB。
 
-3.1 AI 自动管理层
+## 5. 技术架构选型 (Updated)
 
-F-1.1 自动分类与标签：用户收藏网页时，AI 根据网页标题和正文自动归类到已有文件夹，或建议新标签。
+*   **Extension Core**: Plasmo (React + TypeScript)
+*   **Embedding Model**: Transformers.js (`Xenova/bge-small-zh-v1.5` - quantized 8-bit version for size/speed balance)
+*   **Vector Database**: **Voy** (WASM-based semantic search engine) or **Orama**
+*   **Storage**:
+    *   Metadata/Vector: RxDB or Dexie.js (IndexedDB)
+    *   Snapshots: IndexedDB (with LZ-string compression)
+*   **Generative AI**: Chrome Built-in AI (Gemini Nano) with **Server-side Fallback** (OpenAI compatible API config for users without Canary chrome).
 
-F-1.2 健康检查：定期自动扫描书签库，标记 404 失效链接、重定向链接及重复链接。
+## 6. 产品路线图 (Roadmap)
 
-F-1.3 冷数据归档：识别 6 个月以上未点击且内容时效性低的书签，建议移至“归档”文件夹。
+### 第一阶段：MVP (The "Searchable" Brain)
+*   实现 Browser Action 弹窗，支持一键清洗保存。
+*   集成 Transformers.js + Voy 实现基础语义搜索。
+*   数据看板：展示已收藏数量及存储占用。
 
-3.2 深度找回层 (核心竞争力)
+### 第二阶段：Connection (The "Active" Brain)
+*   实现 "Contextual Resurfacing" (内容关联推荐)。
+*   接入 Chrome Gemini Nano API 实现“反囤积摘要”和“智能标签建议”。
 
-F-2.1 语义搜索 (Semantic Search)：支持自然语言提问（如“关于上周看的那个量化选股策略”），而非死板的关键词匹配。
+### 第三阶段：Ecosystem
+*   支持导出到 Notion/Obsidian 插件。
+*   P2P 多设备同步 (WebRTC)。
 
-F-2.2 本地 RAG 问答：在侧边栏中，用户可以基于已收藏的内容进行提问，AI 汇总多个书签给出答案。
+## 7. 风险评估
 
-F-2.3 搜索结果增强：当用户在 Google/Baidu 搜索时，在原生结果右侧显示个人知识库中的相关条目。
-
-3.3 数据采集层
-
-F-3.1 深度清洗抓取：利用 Readability 逻辑，仅存储网页核心正文，过滤干扰信息。
-
-F-3.2 网页快照 (Snapshot)：对高价值网页进行本地 HTML 快照存储，防止原链接失效。
-
-4. 非功能需求 (Non-Functional Requirements)
-
-4.1 隐私与安全 (Priority: P0)
-
-100% 本地化：向量生成 (Embedding) 与数据存储 (IndexedDB) 必须在客户端完成。
-
-加密同步：若未来支持同步，必须支持端到端加密 (E2EE)。
-
-4.2 性能与体验 (Priority: P1)
-
-秒级响应：万级书签的语义搜索延迟应低于 500ms。
-
-低能耗：利用 WebGPU 加速，避免长时间占用 CPU 导致浏览器卡顿。
-
-无感知运行：AI 处理过程应在后台 Web Worker 完成，不阻塞用户 UI。
-
-5. 技术架构选型
-
-框架: Plasmo (React + TypeScript)
-
-AI 引擎: Transformers.js (运行 bge-small-zh 模型)
-
-内置 AI: Chrome Prompt API (Gemini Nano)
-
-数据库: Dexie.js (IndexedDB) + OPFS (向量索引)
-
-UI: Tailwind CSS + Lucide React
-
-6. 产品路线图 (Roadmap)
-
-第一阶段：MVP (最小可行性产品)
-
-实现基础的 Readability 正文提取。
-
-集成本地 Embedding 模型。
-
-实现基础的语义搜索功能（搜索词 -> 向量匹配）。
-
-目标：用户能通过“意思”找到存过的书签。
-
-第二阶段：智能管理增强
-
-接入 Chrome 内置 AI 实现文件夹自动建议。
-
-增加“搜索增强”功能（在 Google 结果页注入）。
-
-增加 404 失效链接检测。
-
-第三阶段：商业化与生态
-
-实现 PDF 本地索引支持。
-
-推出“个人 AI 助理”对话模式。
-
-探索 WebDAV/网盘同步（付费增值点）。
-
-7. 风险评估
-
-模型体积风险：45MB 的模型下载可能会让初次使用的用户感到困惑。需设计良好的加载进度条。
-
-API 稳定性：Chrome 内置 AI 仍处于预览阶段，需做好 Fallback 方案（如回退到云端 API）。
+*   **模型下载体积**：`bge-small-zh` 量化版约 20-30MB，首次加载需引导。**对策**：允许用户选择“仅关键词搜索”模式，稍后下载模型。
+*   **Chrome AI 兼容性**：Gemini Nano 目前仅在部分设备/版本可用。**对策**：功能降级策略，没有 Nano 时隐藏“智能总结”功能，仅保留搜索。
